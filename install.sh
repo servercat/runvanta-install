@@ -9,7 +9,7 @@ rv_install() (
     export PATH LC_ALL
     unset CDPATH PYTHONPATH PYTHONHOME OPENSSL_CONF OPENSSL_MODULES
     fail() { printf '%s\n' "Runvanta: $1" >&2; exit 1; }
-    version='v1.0.0'
+    version='v1.1.0'
     repo="https://github.com/servercat/runvanta-install/releases/download/$version"
     zip=runvanta-linux-x64.zip
     [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || fail 'Linux x86_64 required'
@@ -29,10 +29,13 @@ rv_install() (
       *) fail 'Supported: Debian 11-13, Ubuntu 22.04/24.04, CentOS Stream 9' ;;
     esac
     for p in /opt/rv-* /etc/rv-* /var/lib/rv-* /var/lib/private/rv-* /etc/systemd/system/rv-*; do
+        [ "${1:-}" != --migrate ] || break
         if [ -e "$p" ] || [ -L "$p" ]; then fail 'Existing Runvanta files detected. Nothing replaced.'; fi
     done
-    if [ -e /opt/runvanta ] || [ -L /opt/runvanta ] || [ -e /usr/local/bin/runvanta ] || [ -L /usr/local/bin/runvanta ]; then
-        printf '%s\n' 'Existing install or path detected. Nothing replaced. Check with sudo /usr/local/bin/runvanta status.'
+    action=install
+    if [ "$#" -ge 1 ] && [ "$1" = --migrate ]; then action=migrate;shift; fi
+    if [ "$action" = install ] && { [ -e /opt/runvanta ] || [ -L /opt/runvanta ] || [ -e /usr/local/bin/runvanta ] || [ -L /usr/local/bin/runvanta ] || [ -d /opt/rv-ota ]; }; then
+        echo 'Existing installation. To migrate, use sudo sh -s -- --migrate. Nothing changed.' >&2
         exit 2
     fi
     [ "$#" = 0 ] || { [ "$#" = 2 ] && [ "$1" = --local ] && [ -d "$2" ]; } || fail 'Unexpected arguments'
@@ -91,7 +94,7 @@ yVW1smlR7g+0MnAIj9dQEbGgX+1R/VQ3Qyx0wg+AvGYBAgMBAAE=
     echo "Runvanta $version | 1/3 核验安装清单 / Checking signed manifest"
     fetch linux.json 131072
     fetch linux.sig 1024
-    printf '%s  linux.json\n' '80da9d8e02956939235f3fd193a4b1e1b66f94f6c036fd8c911aa2c10056c9dd' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
+    printf '%s  linux.json\n' 'cc219132ca007934b3c095b9f2e8dc4c64382f0735e44912c6b9fdf19f731c90' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
     openssl dgst -sha256 -verify public.pem -signature linux.sig linux.json >/dev/null || fail 'Invalid signature'
     sha=$(/usr/bin/python3 -IBS -c '
 import json,sys,time,re
@@ -106,7 +109,8 @@ print(m["sha256"])' "$version" "$zip")
     printf '%s  %s\n' "$sha" "$zip" | sha256sum -c - || fail 'Invalid package'
     checked=$(date +%s%3N)
     echo '3/3 检查环境并安装 / Checking host and installing'
-    /usr/bin/python3 -IBS -X utf8 "$tmp/$zip" install </dev/null
+    /usr/bin/python3 -IBS -X utf8 "$tmp/$zip" "$action" </dev/null
+    if [ "$action" = migrate ]; then exit 0; fi
     ended=$(date +%s%3N)
     printf '清单与环境 %s ms · 下载和校验 %s ms · 安装与自检 %s ms · 脚本合计 %s ms\n' "$((fetched-started))" "$((checked-fetched))" "$((ended-checked))" "$((ended-started))"
     if ( : </dev/tty ) 2>/dev/null; then

@@ -5,7 +5,7 @@
 先在 [Runvanta 官网](https://runvanta.ai/login/#register) 用邮箱注册。在一台全新的 Linux x86_64 服务器上打开 SSH 终端，运行
 
 ```sh
-curl -fsS https://runvanta.ai/sh | sudo sh
+curl -fsSL https://runvanta.ai/sh | sudo sh
 ```
 
 已用 root 登录时，将末尾的 `sudo sh` 换成 `sh`。输入注册邮箱和登录密码，密码输入时不回显。请在受信任的服务器上操作。安装程序检查环境、安装缺少的依赖、核验签名、绑定账号并申请域名与公网证书。等到出现“工作台已就绪”后，去[官网登录](https://runvanta.ai/login/)打开工作台。首次签发需要等待 DNS 生效。
@@ -22,10 +22,32 @@ sudo /usr/local/bin/runvanta verify
 sudo /usr/local/bin/runvanta doctor --json
 ```
 
+## 已有 VPS 升级到 v1.1.0
+
+迁移前请先保存快照，等会话、审批和多轮讨论结束，至少留出 1 GB 可用磁盘。升级会短暂停止工作台服务。
+
+- 用 Linux 一键命令安装的 v1.0.0 可直接执行下方迁移命令。
+- 用旧管理客户端安装的标准 x86_64 站点，请先在管理客户端执行 VPS OTA，确认工作台界面已更新到 1.0.64，且登录、群聊和工作台服务均已运行，再通过 SSH 执行一次迁移。仅更新界面不会安装 Rust 服务。
+- 迁移要求标准目录和域名。检测到文件不匹配、自定义群聊线路或旧回退备份冲突时会停止。请保留错误提示和已有备份，不要强行覆盖。ARM 服务器不适用。
+
+```sh
+curl -fsSL https://runvanta.ai/sh | sudo sh -s -- --migrate
+sudo runvanta verify
+```
+
+迁移成功后，工作台、登录网关和群聊使用 Rust 服务。保留旧程序和 /var/backups/runvanta-wb-110 下的迁移备份。后续检查签名版本和主动更新可分别运行
+
+```sh
+sudo runvanta check-update
+sudo runvanta update
+```
+
+如需撤销本次迁移，空闲时运行 `sudo runvanta rollback`。该命令切回迁移前的程序并保留当前数据。旧管理客户端的网页 OTA 需单独回退。全新安装没有上个版本可回退。
+
 ## 校验下载
 
-[正式版 v1.0.0](https://github.com/servercat/runvanta-install/releases/tag/v1.0.0) 提供脚本、签名清单、签名、服务包及 SHA256SUMS。脚本会在运行安装包前验证清单签名、版本、时效和 SHA256。也可预先下载脚本检查内容，核对该版本 install.sh 的 SHA256 后执行。
+[正式版 v1.1.0](https://github.com/servercat/runvanta-install/releases/tag/v1.1.0) 提供脚本、签名清单、签名、服务包及 SHA256SUMS。脚本在执行安装包前验证清单签名、版本、时效和 SHA256。可先下载并检查脚本，本版 install.sh 的 SHA256 为
 
 ```text
-d29f4cab0d78e77c0ba2ddf6d52f18401bfd6932ca93bc783e05f8fcdfd0bedb
+6b340f34b0f85ab31585e5aa845e50ad0d93fdedbdd7080c00b831c2a7e93b52
 ```
