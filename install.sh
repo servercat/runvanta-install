@@ -1,6 +1,5 @@
 #!/bin/sh
-# Runvanta Linux installation preview. Installs the server in an unbound state.
-# No login credentials, SSH setup, public listener or system-wide upgrade.
+# Runvanta Linux VPS installer. Interactive enrollment uses /dev/tty.
 rv_install() (
     set -eu
     umask 077
@@ -10,7 +9,7 @@ rv_install() (
     export PATH LC_ALL
     unset CDPATH PYTHONPATH PYTHONHOME OPENSSL_CONF OPENSSL_MODULES
     fail() { printf '%s\n' "Runvanta: $1" >&2; exit 1; }
-    version='v0.1.0-rc.1'
+    version='v1.0.0'
     repo="https://github.com/servercat/runvanta-install/releases/download/$version"
     zip=runvanta-linux-x64.zip
     [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || fail 'Linux x86_64 required'
@@ -18,31 +17,50 @@ rv_install() (
     [ -d /run/systemd/system ] && [ -f /etc/os-release ] || fail 'systemd required'
     os=$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"')
     ver=$(sed -n 's/^VERSION_ID=//p' /etc/os-release | tr -d '"')
+    ca=/etc/ssl/certs/ca-certificates.crt
+    python_packages='python3 libpython3-stdlib'
+    ip_package=iproute2
     case "$os:$ver" in
-      debian:11|debian:12|debian:13|ubuntu:24.04) ;;
-      *) fail 'Supported: Debian 11-13, Ubuntu 24.04' ;;
+      debian:11|debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) ;;
+      centos:9)
+        ca=/etc/pki/tls/certs/ca-bundle.crt
+        python_packages='python3 python3-libs'
+        ip_package=iproute ;;
+      *) fail 'Supported: Debian 11-13, Ubuntu 22.04/24.04, CentOS Stream 9' ;;
     esac
     for p in /opt/rv-* /etc/rv-* /var/lib/rv-* /var/lib/private/rv-* /etc/systemd/system/rv-*; do
         if [ -e "$p" ] || [ -L "$p" ]; then fail 'Existing Runvanta files detected. Nothing replaced.'; fi
     done
     if [ -e /opt/runvanta ] || [ -L /opt/runvanta ] || [ -e /usr/local/bin/runvanta ] || [ -L /usr/local/bin/runvanta ]; then
-        printf '%s\n' 'Existing install or path detected. Nothing replaced. Check with runvanta status.'
+        printf '%s\n' 'Existing install or path detected. Nothing replaced. Check with sudo /usr/local/bin/runvanta status.'
         exit 2
     fi
     [ "$#" = 0 ] || { [ "$#" = 2 ] && [ "$1" = --local ] && [ -d "$2" ]; } || fail 'Unexpected arguments'
     setdir=''
     if [ "$#" = 2 ]; then setdir=$(realpath -- "$2"); fi
+    ram=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+    [ "${ram:-0}" -ge 128 ] || fail '文件安装至少需要 128 MiB 可用内存 / Low RAM'
     missing=''
     if ! /usr/bin/python3 -IBS -c 'import ssl,sqlite3,zlib,sys;sys.exit(sys.version_info<(3,9))' >/dev/null 2>&1; then
-        missing='python3 libpython3-stdlib'
+        missing=$python_packages
     fi
     command -v openssl >/dev/null 2>&1 || missing="$missing openssl"
     command -v curl >/dev/null 2>&1 || missing="$missing curl"
-    [ -s /etc/ssl/certs/ca-certificates.crt ] || missing="$missing ca-certificates"
+    if ! command -v useradd >/dev/null 2>&1; then
+        if [ "$os" = centos ]; then missing="$missing shadow-utils"; else missing="$missing passwd"; fi
+    fi
+    command -v ip >/dev/null 2>&1 || missing="$missing $ip_package"
+    [ -s "$ca" ] || missing="$missing ca-certificates"
     if [ -n "$missing" ]; then
-        export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
-        apt-get -o Acquire::Retries=2 -o DPkg::Lock::Timeout=60 update </dev/null
-        apt-get -o DPkg::Lock::Timeout=60 -y --no-install-recommends --no-remove install $missing </dev/null
+        [ "$ram" -ge 512 ] || fail "可用内存不足以自动安装依赖 / Need 512 MiB for dependencies:$missing"
+        if [ "$os" = centos ]; then
+            dnf -y --setopt=install_weak_deps=False --setopt=retries=2 install $missing </dev/null
+        else
+            export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+            apt-get -o Acquire::Retries=2 -o DPkg::Lock::Timeout=60 update </dev/null
+            apt-get -o DPkg::Lock::Timeout=60 -y --no-install-recommends --no-remove install $missing </dev/null
+        fi
+        /usr/bin/python3 -IBS -c 'import ssl,sqlite3,zlib,sys;sys.exit(sys.version_info<(3,9))' || fail 'Python 3.9+ with SSL, SQLite and zlib required'
     fi
     tmp=$(mktemp -d /tmp/runvanta.XXXXXXXXXX)
     cleanup() {
@@ -73,7 +91,7 @@ yVW1smlR7g+0MnAIj9dQEbGgX+1R/VQ3Qyx0wg+AvGYBAgMBAAE=
     echo "Runvanta $version | 1/3 核验安装清单 / Checking signed manifest"
     fetch linux.json 131072
     fetch linux.sig 1024
-    printf '%s  linux.json\n' '98e7f74bef95a455b4fd6ea180a4415b1e046311809af1462fd828901d5a9df3' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
+    printf '%s  linux.json\n' '80da9d8e02956939235f3fd193a4b1e1b66f94f6c036fd8c911aa2c10056c9dd' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
     openssl dgst -sha256 -verify public.pem -signature linux.sig linux.json >/dev/null || fail 'Invalid signature'
     sha=$(/usr/bin/python3 -IBS -c '
 import json,sys,time,re
@@ -93,11 +111,11 @@ print(m["sha256"])' "$version" "$zip")
     printf '清单与环境 %s ms · 下载和校验 %s ms · 安装与自检 %s ms · 脚本合计 %s ms\n' "$((fetched-started))" "$((checked-fetched))" "$((ended-checked))" "$((ended-started))"
     if ( : </dev/tty ) 2>/dev/null; then
         if ! /usr/local/bin/runvanta login; then
-            echo '安装文件已保留。账号未登记，请稍后执行 sudo runvanta login。' >&2
+            echo '安装文件已保留。请检查上方提示，然后运行 sudo /usr/local/bin/runvanta login。' >&2
             exit 3
         fi
     else
-        echo 'No interactive terminal. Continue with sudo runvanta login.'
+        echo 'No interactive terminal. Continue with sudo /usr/local/bin/runvanta login.'
     fi
 )
 rv_install "$@"
