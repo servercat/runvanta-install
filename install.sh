@@ -9,7 +9,7 @@ rv_install() (
     export PATH LC_ALL
     unset CDPATH PYTHONPATH PYTHONHOME OPENSSL_CONF OPENSSL_MODULES
     fail() { printf '%s\n' "Runvanta: $1" >&2; exit 1; }
-    version='v1.1.0'
+    version='v1.1.1'
     repo="https://github.com/servercat/runvanta-install/releases/download/$version"
     zip=runvanta-linux-x64.zip
     [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || fail 'Linux x86_64 required'
@@ -94,7 +94,7 @@ yVW1smlR7g+0MnAIj9dQEbGgX+1R/VQ3Qyx0wg+AvGYBAgMBAAE=
     echo "Runvanta $version | 1/3 核验安装清单 / Checking signed manifest"
     fetch linux.json 131072
     fetch linux.sig 1024
-    printf '%s  linux.json\n' 'cc219132ca007934b3c095b9f2e8dc4c64382f0735e44912c6b9fdf19f731c90' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
+    printf '%s  linux.json\n' 'd1502709cfd5719dbd9e7bd93ba74227a51c63697476804324c0b524d640c329' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
     openssl dgst -sha256 -verify public.pem -signature linux.sig linux.json >/dev/null || fail 'Invalid signature'
     sha=$(/usr/bin/python3 -IBS -c '
 import json,sys,time,re
