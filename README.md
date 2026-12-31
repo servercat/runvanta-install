@@ -4,7 +4,7 @@
 
 在官网注册一次。VPS 安装和 Telegram 首次登录时使用同一邮箱和密码。在 Telegram 打开 [Runvanta Bot](https://t.me/runvanta_bot) 菜单里的工作台，核对显示的 Telegram ID 后，在官网托管的页面登录。不要将密码发送给机器人。以后直接从菜单打开即可。若先关联 Telegram，请在 VPS 安装完成后重新打开小程序。
 
-已有 Telegram 配对继续使用原入口。新关联可在官网账号页解除。已安装独立版 v1.1.0 至 v1.1.3 的站点可在空闲时运行 `sudo runvanta update`。升级前请先做快照，升级后可用 `sudo runvanta rollback` 回到上一版。
+已有 Telegram 配对继续使用原入口。新关联可在官网账号页解除。已安装独立版 v1.1.0 至 v1.1.4 的站点可在空闲时运行 `sudo runvanta update`。升级前请先做快照，升级后可用 `sudo runvanta rollback` 回到上一版。
 
 ## 一键安装
 
@@ -28,7 +28,7 @@ sudo /usr/local/bin/runvanta verify
 sudo /usr/local/bin/runvanta doctor --json
 ```
 
-## 已有 VPS 升级到 v1.1.4
+## 已有 VPS 升级到 v1.1.5
 
 迁移前请先保存快照，等会话、审批和多轮讨论结束，至少留出 1 GB 可用磁盘。升级会短暂停止工作台服务。
 
@@ -52,8 +52,8 @@ sudo runvanta update
 
 ## 校验下载
 
-[正式版 v1.1.4](https://github.com/servercat/runvanta-install/releases/tag/v1.1.4) 提供脚本、签名清单、签名、服务包及 SHA256SUMS。脚本在执行安装包前验证清单签名、版本、时效和 SHA256。可先下载并检查脚本，本版 install.sh 的 SHA256 为
+[正式版 v1.1.5](https://github.com/servercat/runvanta-install/releases/tag/v1.1.5) 提供脚本、签名清单、签名、服务包及 SHA256SUMS。脚本在执行安装包前验证清单签名、版本、时效和 SHA256。可先下载并检查脚本，本版 install.sh 的 SHA256 为
 
 ```text
-ddd298d34e558759d38819b05d046c045e810755965c0d569b056e2ecdc8e1a4
+d4465d9bf7e610cf2b2c68e1fa27aa76ca129eb3bad1760e42dac1f8bee9d83c
 ```

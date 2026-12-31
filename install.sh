@@ -9,7 +9,7 @@ rv_install() (
     export PATH LC_ALL
     unset CDPATH PYTHONPATH PYTHONHOME OPENSSL_CONF OPENSSL_MODULES
     fail() { printf '%s\n' "Runvanta: $1" >&2; exit 1; }
-    version='v1.1.4'
+    version='v1.1.5'
     repo="https://github.com/servercat/runvanta-install/releases/download/$version"
     zip=runvanta-linux-x64.zip
     [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || fail 'Linux x86_64 required'
@@ -94,13 +94,59 @@ yVW1smlR7g+0MnAIj9dQEbGgX+1R/VQ3Qyx0wg+AvGYBAgMBAAE=
     echo "Runvanta $version | 1/3 核验安装清单 / Checking signed manifest"
     fetch linux.json 131072
     fetch linux.sig 1024
-    printf '%s  linux.json\n' '6b4b6dd3870bc09ac303c8b1bbce9838a1fd36297b7993eb618ff7e3a9797ec8' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
+    printf '%s  linux.json\n' '0246882838c2d994095c6ead04e677031381b10dbb4f4df518e14b53f2cc57e0' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
     openssl dgst -sha256 -verify public.pem -signature linux.sig linux.json >/dev/null || fail 'Invalid signature'
     sha=$(/usr/bin/python3 -IBS -c '
+"""V2 authorizations. The offline root alone can change the approved bytes."""
+import subprocess as _sp,hashlib as _hash,json as _json,base64 as _b64, tempfile as _tmp,time as _time, http.client as _http
+from pathlib import Path as _Path
+def rv_check(ok):
+    if not ok: raise ValueError("invalid renewal authority")
+def rv_sha(b):
+    return _hash.sha256(b).hexdigest()
+def rv_dec(s):
+    return _b64.b64decode(s,validate=True)
+def rv_open(e,k,der=True):
+    rv_check(set(e)=={"payload","signature"})
+    b=rv_dec(e["payload"])
+    with _tmp.TemporaryDirectory() as td:
+        base=_Path(td)
+        (base/"k").write_bytes(k)
+        (base/"s").write_bytes(rv_dec(e["signature"]))
+        r=_sp.run(["/usr/bin/openssl","dgst","-sha256","-keyform","DER" if der else "PEM","-verify",str(base/"k"),"-signature",str(base/"s")],input=b,capture_output=True,timeout=8)
+        rv_check(r.returncode==0)
+    return _json.loads(b),rv_sha(b)
+def rv_validate(data,key,at,floor=1,historical=False):
+    rv_check(0<len(data)<=65536)
+    doc=_json.loads(data)
+    rv_check(set(doc)=={"approval","rotation","catalog"})
+    g,anchor=rv_open(doc["approval"],key,False)
+    rv_check(g["format"]=="runvanta-approval-2" and g["epoch"]>=floor and g["issued"]<=at+600 and g["origin"]=="runvanta.ai")
+    k,ref=rv_open(doc["rotation"],rv_dec(g["issuer"]))
+    rv_check(k["format"]=="runvanta-rotation-2" and k["approval"]==anchor)
+    m,_=rv_open(doc["catalog"],rv_dec(k["public"]))
+    rv_check(m["format"]=="runvanta-renewal-2" and m["approval"]==anchor and m["rotation"]==ref)
+    rv_check(m["sequence"]==k["sequence"] and m["sequence"]>0 and g["build"]==m["build"] and g["objects"]==m["objects"])
+    rv_check(g["issued"]<=k["issued"]==m["issued"]<=at+600 and m["issued"]<m["expires"]==k["expires"]<=m["issued"]+7776000)
+    rv_check(historical or at<m["expires"])
+    m["epoch"]=g["epoch"]
+    return m
+def rv_fetch():
+    with __import__("contextlib").closing(_http.HTTPSConnection("runvanta.ai",timeout=18)) as conn:
+        conn.request("GET","/downloads/ota/v2/catalog.json",headers={"Cache-Control":"no-cache"})
+        res=conn.getresponse()
+        rv_check(res.status==200)
+        return res.read(65537)
+def rv_valid(raw,key,role=None):
+    m=rv_validate(rv_fetch(),key,int(_time.time()))
+    rv_check(rv_sha(raw) in m["objects"].values() if role is None else rv_sha(raw)==m["objects"].get(role))
+    return m
+
 import json,sys,time,re
+rv_valid(_Path("linux.json").read_bytes(),_Path("public.pem").read_bytes(),"installer")
 m=json.load(open("linux.json"))
 if not (m["format"]=="runvanta-linux-install-1" and m["version"]==sys.argv[1] and m["arch"]=="x86_64" and m["archive"]==sys.argv[2] and
-        m["issued"]-600<=time.time()<m["expires"]<=m["issued"]+90*86400 and re.fullmatch("[0-9a-f]{64}",m["sha256"])):
+        m["issued"]-600<=time.time() and m["issued"]<m["expires"]<=m["issued"]+90*86400 and re.fullmatch("[0-9a-f]{64}",m["sha256"])):
     sys.exit("Wrong version, expired release or incorrect system clock")
 print(m["sha256"])' "$version" "$zip")
     fetched=$(date +%s%3N)
