@@ -9,7 +9,7 @@ rv_install() (
     export PATH LC_ALL
     unset CDPATH PYTHONPATH PYTHONHOME OPENSSL_CONF OPENSSL_MODULES
     fail() { printf '%s\n' "Runvanta: $1" >&2; exit 1; }
-    version='v1.1.6'
+    version='v1.1.7'
     repo="https://github.com/servercat/runvanta-install/releases/download/$version"
     zip=runvanta-linux-x64.zip
     [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || fail 'Linux x86_64 required'
@@ -28,6 +28,16 @@ rv_install() (
         ip_package=iproute ;;
       *) fail 'Supported: Debian 11-13, Ubuntu 22.04/24.04, CentOS Stream 9' ;;
     esac
+    mode=migrate
+    code=''
+    if [ "${1:-}" = --inspect ]; then mode=inspect; shift; set -- --migrate "$@"; fi
+    if [ "$#" = 5 ] && [ "$1" = --migrate ] && [ "$2" = --local ] && [ "$4" = --confirm-stale ]; then
+        [ "$mode" = migrate ] || fail 'Read-only inspection'
+        code=$5
+        case "$code" in ''|*[!a-f0-9]*) fail 'Invalid confirmation';; esac
+        [ "${#code}" = 24 ] || fail 'Invalid confirmation'
+        set -- --migrate --local "$3"
+    fi
     for p in /opt/rv-* /etc/rv-* /var/lib/rv-* /var/lib/private/rv-* /etc/systemd/system/rv-*; do
         [ "${1:-}" != --migrate ] || break
         if [ -e "$p" ] || [ -L "$p" ]; then fail 'Existing Runvanta files detected. Nothing replaced.'; fi
@@ -94,7 +104,7 @@ yVW1smlR7g+0MnAIj9dQEbGgX+1R/VQ3Qyx0wg+AvGYBAgMBAAE=
     echo "Runvanta $version | 1/3 核验安装清单 / Checking signed manifest"
     fetch linux.json 131072
     fetch linux.sig 1024
-    printf '%s  linux.json\n' '6b9da627f61c5067220a76e14bf3269bfca840da05f24b171b7d1d4c86ac3367' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
+    printf '%s  linux.json\n' '8f90c0e2648b8ff6937097efdf50bf7e5e615f19414d3699f5d2361b0fea90ca' | sha256sum -c - >/dev/null || fail 'Wrong manifest'
     openssl dgst -sha256 -verify public.pem -signature linux.sig linux.json >/dev/null || fail 'Invalid signature'
     sha=$(/usr/bin/python3 -IBS -c '
 """V2 authorizations. The offline root alone can change the approved bytes."""
@@ -155,7 +165,11 @@ print(m["sha256"])' "$version" "$zip")
     printf '%s  %s\n' "$sha" "$zip" | sha256sum -c - || fail 'Invalid package'
     checked=$(date +%s%3N)
     echo '3/3 检查环境并安装 / Checking host and installing'
-    /usr/bin/python3 -IBS -X utf8 "$tmp/$zip" "$action" </dev/null
+    if [ "$action" = migrate ]; then
+        set -- "$mode"
+        if [ -n "$code" ]; then set -- "$mode" --confirm-stale "$code"; fi
+    else set -- install; fi
+    /usr/bin/python3 -IBS -X utf8 "$tmp/$zip" "$@" </dev/null
     if [ "$action" = migrate ]; then exit 0; fi
     ended=$(date +%s%3N)
     printf '清单与环境 %s ms · 下载和校验 %s ms · 安装与自检 %s ms · 脚本合计 %s ms\n' "$((fetched-started))" "$((checked-fetched))" "$((ended-checked))" "$((ended-started))"
